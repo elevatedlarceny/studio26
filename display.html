@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Studio 26 Board</title>
+<style>
+:root{--royal:#1F4FC4;--gray:#8C8F94;--gray-lt:#E6E7E9;--ink:#111;--open-bg:#E3F4E8;--open-bd:#3F9E5E;--open-tx:#1B6B35}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#fff;color:var(--ink);display:flex;flex-direction:column}
+header{background:var(--royal);color:#fff;padding:1.6vh 3vw;display:flex;align-items:center;justify-content:space-between;border-bottom:6px solid var(--ink)}
+header h1{margin:0;font-size:clamp(28px,4vw,64px);line-height:1}
+header p{margin:.6vh 0 0;font-size:clamp(13px,1.4vw,22px);letter-spacing:4px;text-transform:uppercase;color:#DCE4FA}
+#clock{font-size:clamp(22px,3.2vw,52px);font-weight:700;text-align:right}
+#day{font-size:clamp(13px,1.4vw,22px);font-weight:400;color:#DCE4FA}
+main{flex:1;padding:2.5vh 3vw;display:flex}
+.grid{flex:1;display:grid;grid-template-columns:13vw repeat(4,minmax(0,1fr));grid-template-rows:auto repeat(5,1fr);gap:1vh 1vw}
+.hd{text-align:center;font-weight:700;font-size:clamp(14px,1.8vw,30px);align-self:end;padding-bottom:.5vh}
+.hd small{display:block;font-weight:400;color:var(--gray);font-size:.6em}
+.rl{display:flex;align-items:center;font-weight:800;font-size:clamp(16px,2.1vw,36px)}
+.cell{border-radius:12px;display:flex;align-items:center;justify-content:center;text-align:center;padding:.6vh .6vw;font-size:clamp(14px,1.8vw,32px);line-height:1.15;word-break:break-word}
+.open{background:var(--open-bg);border:3px solid var(--open-bd);color:var(--open-tx);font-weight:700}
+.booked{background:var(--gray-lt);border:3px solid #C9CBCF;color:#2A2C30;font-weight:600}
+.na{border:3px dashed #D7D9DD;color:#B5B7BB}
+footer{padding:1vh 3vw 1.6vh;font-size:clamp(12px,1.1vw,18px);color:#55585D;display:flex;justify-content:space-between}
+#err{color:#B42318;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="title">Studio 26</h1><p id="subtitle">Studio Reservations</p></div>
+  <div><div id="clock"></div><div id="day"></div></div>
+</header>
+<main><div class="grid" id="grid"></div></main>
+<footer><span id="err"></span><span id="updated"></span></footer>
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbwj5GSeoks7iEvqbh3Qc4pXJqQZAhkRpOmWeZJSodG590E6urZDHggJaDBLw0DMdYGJ-w/exec';
+
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+
+function tick() { $('clock').textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+
+const DEMO = API_URL.indexOf('PASTE') === 0;
+function demoData() {
+  const pad = n => String(n).padStart(2, '0');
+  const t = new Date(); let d = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1);
+  const k = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const tk = t.getFullYear() + '-' + pad(t.getMonth() + 1) + '-' + pad(t.getDate());
+  return { ok: true, title: 'Studio 26', subtitle: 'Studio Reservations', today: tk, studios: [1, 2, 3, 4, 5],
+    slots: [{ id: 'S1', name: 'Session 1', mins: 35, days: [1, 2, 3, 4, 5] }, { id: 'S2', name: 'Session 2', mins: 35, days: [1, 2, 3, 4, 5] }, { id: 'FLEX', name: 'Flex', mins: 20, days: [1, 2, 3, 4] }, { id: 'ACCT', name: 'ACCT', mins: 20, days: [1, 2, 3, 4] }],
+    dates: [{ date: k, weekday: d.getDay(), label: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') }],
+    bookings: [{ date: k, studio: 1, slot: 'S1', podcast: 'The Mustang Minute' }, { date: k, studio: 2, slot: 'S2', podcast: 'Hallway Talks' }, { date: k, studio: 4, slot: 'S1', podcast: 'Past Tense' }, { date: k, studio: 2, slot: 'FLEX', podcast: 'Off the Record' }] };
+}
+
+async function load() {
+  try {
+    const d = DEMO ? demoData() : await (await fetch(API_URL + '?action=board&t=' + Date.now())).json();
+    if (!d.ok) throw new Error(d.error);
+    $('title').textContent = d.title; $('subtitle').textContent = d.subtitle;
+    const g = $('grid'); g.innerHTML = '';
+    if (!d.dates.length) { $('day').textContent = 'No school days scheduled'; return; }
+    const day = d.dates[0];
+    $('day').textContent = (day.date === d.today ? 'Today \u00b7 ' : 'Next school day \u00b7 ') + day.label;
+    g.appendChild(el('div'));
+    d.slots.forEach(s => { const h = el('div', 'hd', s.name); h.appendChild(el('small', null, s.mins + ' min')); g.appendChild(h); });
+    d.studios.forEach(st => {
+      g.appendChild(el('div', 'rl', 'Studio ' + st));
+      d.slots.forEach(s => {
+        if (s.days.indexOf(day.weekday) < 0) { g.appendChild(el('div', 'cell na', '\u2014')); return; }
+        const b = d.bookings.find(x => x.date === day.date && x.studio === st && x.slot === s.id);
+        g.appendChild(el('div', 'cell ' + (b ? 'booked' : 'open'), b ? b.podcast : 'Open'));
+      });
+    });
+    $('err').textContent = '';
+    $('updated').textContent = DEMO ? 'Demo mode: sample data' : 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  } catch (e) {
+    $('err').textContent = 'Connection lost. Retrying\u2026';
+  }
+}
+
+tick(); setInterval(tick, 15000);
+load(); setInterval(load, 30000);
+</script>
+</body>
+</html>

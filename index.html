@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Studio 26">
+<title>Studio 26 Reservations</title>
+<style>
+:root{--royal:#1F4FC4;--royal-dk:#163A94;--gray:#8C8F94;--gray-lt:#E6E7E9;--ink:#111;--open-bg:#E3F4E8;--open-bd:#3F9E5E;--open-tx:#1B6B35;--err:#B42318}
+*{box-sizing:border-box}
+body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;background:#F4F5F7;color:var(--ink)}
+header{background:var(--royal);color:#fff;padding:18px 16px 14px;text-align:center;border-bottom:4px solid var(--ink)}
+header h1{margin:0;font-size:32px;letter-spacing:.5px}
+header p{margin:4px 0 0;font-size:13px;color:#DCE4FA;text-transform:uppercase;letter-spacing:3px}
+main{max-width:820px;margin:0 auto;padding:16px}
+.dates{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:14px}
+.dates button{flex:0 0 auto;min-width:70px;padding:8px 10px;border:1px solid var(--gray);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:13px;line-height:1.3;cursor:pointer}
+.dates button.on{background:var(--royal);border-color:var(--royal);color:#fff;font-weight:600}
+.grid{display:grid;grid-template-columns:62px repeat(4,minmax(0,1fr));gap:6px}
+.hd{font-size:12px;color:#3A3C40;text-align:center;font-weight:600;padding:4px 0}
+.hd small{display:block;font-weight:400;color:var(--gray)}
+.rl{font-size:13px;font-weight:700;display:flex;align-items:center}
+.cell{border-radius:8px;padding:8px 4px;font:inherit;font-size:12px;text-align:center;min-height:48px;display:flex;align-items:center;justify-content:center;border:1px solid transparent;cursor:pointer;line-height:1.25;word-break:break-word}
+.open{background:var(--open-bg);border-color:var(--open-bd);color:var(--open-tx);font-weight:600}
+.booked{background:var(--gray-lt);border-color:#C9CBCF;color:#3A3C40}
+.na{background:transparent;border:1px dashed #D0D2D6;color:#A3A6AB;cursor:default}
+.sel{outline:3px solid var(--royal);outline-offset:1px}
+.panel{margin-top:16px;background:#fff;border:1px solid #D6D8DC;border-top:4px solid var(--royal);border-radius:10px;padding:14px 16px}
+.panel h2{margin:0 0 10px;font-size:16px}
+.panel p{margin:0 0 10px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+select,input{font:inherit;font-size:16px;padding:9px 10px;border:1px solid var(--gray);border-radius:8px;background:#fff;color:var(--ink)}
+select{flex:1;min-width:180px}
+input{width:120px}
+.btn{font:inherit;font-size:15px;padding:9px 16px;border-radius:8px;border:1px solid var(--gray);background:#fff;color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--royal);border-color:var(--royal);color:#fff;font-weight:600}
+.btn.danger{background:#fff;border-color:var(--err);color:var(--err);font-weight:600}
+.note{font-size:13px;color:#55585D}
+#msg{margin-top:12px;font-size:14px;min-height:20px}
+#msg.ok{color:var(--open-tx)}
+#msg.err{color:var(--err);font-weight:600}
+footer{max-width:820px;margin:0 auto;padding:4px 16px 28px;font-size:12px;color:#55585D}
+footer ul{margin:6px 0 10px;padding-left:18px}
+.legend span{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin:0 4px 0 10px}
+.legend span:first-child{margin-left:0}
+.linkbtn{background:none;border:none;color:var(--royal);font:inherit;font-size:12px;text-decoration:underline;cursor:pointer;padding:0}
+.teacher-on header{background:var(--ink)}
+.busy .btn,.busy .cell{pointer-events:none;opacity:.6}
+@media (max-width:420px){.grid{grid-template-columns:52px repeat(4,minmax(0,1fr));gap:4px}.cell{font-size:11px;padding:6px 2px}.rl{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">Studio 26</h1>
+  <p id="subtitle">Studio Reservations</p>
+</header>
+<main>
+  <div class="dates" id="dates"></div>
+  <div class="grid" id="grid"></div>
+  <div class="panel" id="panel"><p class="note">Loading…</p></div>
+  <div id="msg" role="status" aria-live="polite"></div>
+</main>
+<footer>
+  <div class="legend"><span style="background:var(--open-bg);border:1px solid var(--open-bd)"></span>Open <span style="background:var(--gray-lt);border:1px solid #C9CBCF"></span>Booked</div>
+  <ul id="rules"></ul>
+  <button class="linkbtn" id="teacherBtn">Teacher mode</button> · <span id="updated"></span>
+</footer>
+<script>
+const API_URL = 'https://script.google.com/macros/s/AKfycbwj5GSeoks7iEvqbh3Qc4pXJqQZAhkRpOmWeZJSodG590E6urZDHggJaDBLw0DMdYGJ-w/exec';
+
+const S = { data: null, date: null, sel: null, selKey: '', teacher: '', prompt: false };
+const $ = id => document.getElementById(id);
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+function btn(text, cls, fn) { const b = el('button', 'btn ' + (cls || ''), text); b.type = 'button'; b.onclick = fn; return b; }
+let msgTimer;
+function msg(text, isErr) { const m = $('msg'); m.textContent = text; m.className = isErr ? 'err' : 'ok'; clearTimeout(msgTimer); msgTimer = setTimeout(() => { m.textContent = ''; }, 7000); }
+function busy(on) { document.body.classList.toggle('busy', on); }
+function store(v) { try { v ? sessionStorage.setItem('s26t', v) : sessionStorage.removeItem('s26t'); } catch (e) {} }
+function find(date, studio, slot) { return S.data.bookings.find(b => b.date === date && b.studio === studio && b.slot === slot); }
+function slotName(id) { return S.data.slots.find(s => s.id === id).name; }
+function niceDate(k) { const d = S.data.dates.find(x => x.date === k); return d ? d.label : k; }
+
+const DEMO = API_URL.indexOf('PASTE') === 0;
+const DM = (function () {
+  if (!DEMO) return null;
+  const pad = n => String(n).padStart(2, '0');
+  const key = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  const dates = []; const t = new Date();
+  for (let i = 0; i <= 7; i++) { const d = new Date(t.getFullYear(), t.getMonth(), t.getDate() + i); const w = d.getDay(); if (w > 0 && w < 6) dates.push({ date: key(d), weekday: w, label: d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '') }); }
+  const d0 = dates[0].date, d1 = (dates[1] || dates[0]).date;
+  return {
+    ok: true, title: 'Studio 26', subtitle: 'Studio Reservations', today: key(t), requirePin: false,
+    rules: { limitedStudio: 1, maxStreak: 2, daysAhead: 7 }, studios: [1, 2, 3, 4, 5],
+    slots: [{ id: 'S1', name: 'Session 1', mins: 35, days: [1, 2, 3, 4, 5] }, { id: 'S2', name: 'Session 2', mins: 35, days: [1, 2, 3, 4, 5] }, { id: 'FLEX', name: 'Flex', mins: 20, days: [1, 2, 3, 4] }, { id: 'ACCT', name: 'ACCT', mins: 20, days: [1, 2, 3, 4] }],
+    dates: dates, podcasts: ['The Mustang Minute', 'Hallway Talks', 'Past Tense', 'Off the Record'],
+    bookings: [{ date: d0, studio: 1, slot: 'S1', podcast: 'The Mustang Minute' }, { date: d0, studio: 2, slot: 'S2', podcast: 'Hallway Talks' }, { date: d0, studio: 4, slot: 'S1', podcast: 'Past Tense' }, { date: d0, studio: 2, slot: 'FLEX', podcast: 'Off the Record' }, { date: d1, studio: 3, slot: 'S2', podcast: 'Past Tense' }]
+  };
+})();
+function demoPost(b) {
+  if (b.action === 'teacher') return b.teacher === 'demo' ? { ok: true } : { ok: false, error: 'Demo passcode is: demo' };
+  const i = DM.bookings.findIndex(x => x.date === b.date && x.studio === b.studio && x.slot === b.slot);
+  if (b.action === 'cancel') { DM.bookings.splice(i, 1); return { ok: true, message: 'Booking cancelled (demo, not saved).' }; }
+  if (i >= 0 && !b.teacher) return { ok: false, error: 'That slot is taken.' };
+  if (i >= 0) DM.bookings.splice(i, 1);
+  DM.bookings.push({ date: b.date, studio: b.studio, slot: b.slot, podcast: b.podcast });
+  return { ok: true, message: b.podcast + ' booked Studio ' + b.studio + ' (demo, not saved).' };
+}
+
+async function load() {
+  try {
+    const d = DEMO ? JSON.parse(JSON.stringify(DM)) : await (await fetch(API_URL + '?action=board&t=' + Date.now())).json();
+    if (!d.ok) throw new Error(d.error);
+    S.data = d;
+    $('title').textContent = d.title; $('subtitle').textContent = d.subtitle;
+    if (!S.date || !d.dates.some(x => x.date === S.date)) { S.date = d.dates.length ? d.dates[0].date : null; S.sel = null; }
+    renderDates(); renderGrid(); renderRules();
+    if (S.prompt) {} else if (!S.sel) renderPanel(); else syncPanel();
+    $('updated').textContent = DEMO ? 'Demo mode: sample data, nothing is saved. Teacher passcode: demo' : 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  } catch (e) {
+    msg('Can\u2019t reach the reservation sheet. Check your connection and refresh.', true);
+  }
+}
+
+function renderRules() {
+  const r = S.data.rules, u = $('rules'); u.innerHTML = '';
+  ['One Session (1 or 2) per podcast per day. Flex and ACCT don\u2019t count toward this.',
+   'Studio ' + r.limitedStudio + ': no more than ' + r.maxStreak + ' school days in a row per podcast.',
+   'Book up to ' + r.daysAhead + ' days ahead. Cancel with your podcast PIN.'
+  ].forEach(t => u.appendChild(el('li', null, t)));
+}
+
+function renderDates() {
+  const w = $('dates'); w.innerHTML = '';
+  if (!S.data.dates.length) { w.appendChild(el('p', 'note', 'No school days are open for booking right now.')); return; }
+  S.data.dates.forEach(d => {
+    const parts = d.label.split(' ');
+    const b = el('button', d.date === S.date ? 'on' : '');
+    b.type = 'button';
+    b.appendChild(el('div', null, d.date === S.data.today ? 'Today' : parts[0]));
+    b.appendChild(el('div', null, parts[1] + ' ' + parts[2]));
+    b.onclick = () => { S.date = d.date; S.sel = null; S.prompt = false; renderDates(); renderGrid(); renderPanel(); };
+    w.appendChild(b);
+  });
+}
+
+function renderGrid() {
+  const g = $('grid'); g.innerHTML = '';
+  if (!S.date) return;
+  const day = S.data.dates.find(x => x.date === S.date);
+  g.appendChild(el('div'));
+  S.data.slots.forEach(s => { const h = el('div', 'hd', s.name); h.appendChild(el('small', null, s.mins + ' min')); g.appendChild(h); });
+  S.data.studios.forEach(st => {
+    g.appendChild(el('div', 'rl', 'Studio ' + st));
+    S.data.slots.forEach(s => {
+      if (s.days.indexOf(day.weekday) < 0) { const n = el('div', 'cell na', '\u2014'); n.setAttribute('aria-label', s.name + ' not offered'); g.appendChild(n); return; }
+      const b = find(S.date, st, s.id);
+      const c = el('button', 'cell ' + (b ? 'booked' : 'open'), b ? b.podcast : 'Open');
+      c.type = 'button';
+      if (S.sel && S.sel.studio === st && S.sel.slot === s.id) c.classList.add('sel');
+      c.setAttribute('aria-label', 'Studio ' + st + ', ' + s.name + ': ' + (b ? 'booked by ' + b.podcast : 'open'));
+      c.onclick = () => { S.sel = { studio: st, slot: s.id }; S.prompt = false; renderGrid(); renderPanel(); $('panel').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); };
+      g.appendChild(c);
+    });
+  });
+}
+
+function podcastSelect(selected) {
+  const s = el('select'); s.id = 'pod';
+  s.appendChild(new Option('Select your podcast', ''));
+  S.data.podcasts.forEach(p => { const o = new Option(p, p); if (p === selected) o.selected = true; s.appendChild(o); });
+  return s;
+}
+function pinInput() { const i = el('input'); i.id = 'pin'; i.type = 'password'; i.inputMode = 'numeric'; i.maxLength = 8; i.placeholder = 'PIN'; i.autocomplete = 'off'; return i; }
+
+function renderPanel() {
+  const p = $('panel'); p.innerHTML = '';
+  if (!S.data) return;
+  if (!S.sel) {
+    S.selKey = '';
+    p.appendChild(el('p', 'note', S.teacher ? 'Teacher mode: tap any slot to assign or clear it.' : 'Tap a green slot to reserve it. Tap a gray slot to cancel your booking.'));
+    return;
+  }
+  const b = find(S.date, S.sel.studio, S.sel.slot);
+  S.selKey = b ? b.podcast : '';
+  p.appendChild(el('h2', null, 'Studio ' + S.sel.studio + ' \u00b7 ' + slotName(S.sel.slot) + ' \u00b7 ' + niceDate(S.date)));
+  const row = el('div', 'row');
+  if (S.teacher) {
+    if (b) p.appendChild(el('p', null, 'Booked by ' + b.podcast + '.'));
+    row.appendChild(podcastSelect(b ? b.podcast : ''));
+    row.appendChild(btn('Assign', 'primary', () => act('book', { podcast: $('pod').value })));
+    if (b) row.appendChild(btn('Clear slot', 'danger', () => act('cancel', {})));
+    p.appendChild(row);
+    p.appendChild(el('p', 'note', 'Teacher assignments skip the booking rules.'));
+  } else if (!b) {
+    row.appendChild(podcastSelect(''));
+    if (S.data.requirePin) row.appendChild(pinInput());
+    row.appendChild(btn('Reserve', 'primary', () => act('book', { podcast: $('pod').value, pin: $('pin') ? $('pin').value : '' })));
+    p.appendChild(row);
+  } else {
+    p.appendChild(el('p', null, 'Booked by ' + b.podcast + '. Enter that podcast\u2019s PIN to cancel.'));
+    row.appendChild(pinInput());
+    row.appendChild(btn('Cancel booking', 'danger', () => act('cancel', { pin: $('pin').value })));
+    p.appendChild(row);
+  }
+}
+function syncPanel() { const b = find(S.date, S.sel.studio, S.sel.slot); if ((b ? b.podcast : '') !== S.selKey) renderPanel(); }
+
+async function act(action, extra) {
+  if (action === 'book' && !extra.podcast) { msg('Choose your podcast first.', true); return; }
+  if (action === 'book' && S.data.requirePin && !S.teacher && !extra.pin) { msg('Enter your podcast PIN.', true); return; }
+  if (action === 'cancel' && !S.teacher && !extra.pin) { msg('Enter your podcast PIN to cancel.', true); return; }
+  const body = Object.assign({ action: action, date: S.date, studio: S.sel.studio, slot: S.sel.slot, teacher: S.teacher }, extra);
+  busy(true);
+  try {
+    const d = DEMO ? demoPost(body) : await (await fetch(API_URL, { method: 'POST', body: JSON.stringify(body) })).json();
+    msg(d.ok ? d.message : d.error, !d.ok);
+    if (d.ok) S.sel = null;
+  } catch (e) { msg('Couldn\u2019t save. Check your connection and try again.', true); }
+  busy(false);
+  await load();
+  renderPanel();
+}
+
+function updTeacher() {
+  document.body.classList.toggle('teacher-on', !!S.teacher);
+  $('teacherBtn').textContent = S.teacher ? 'Exit teacher mode' : 'Teacher mode';
+}
+$('teacherBtn').onclick = () => {
+  if (S.teacher) { S.teacher = ''; store(''); updTeacher(); S.sel = null; renderGrid(); renderPanel(); msg('Teacher mode off.'); return; }
+  S.sel = null; S.prompt = true; renderGrid();
+  const p = $('panel'); p.innerHTML = '';
+  p.appendChild(el('h2', null, 'Teacher mode'));
+  const row = el('div', 'row');
+  const i = el('input'); i.type = 'password'; i.id = 'tp'; i.placeholder = 'Passcode'; i.style.width = '180px';
+  row.appendChild(i);
+  row.appendChild(btn('Enter', 'primary', async () => {
+    const v = $('tp').value.trim();
+    if (!v) { msg('Enter the teacher passcode.', true); return; }
+    busy(true);
+    try {
+      const d = DEMO ? demoPost({ action: 'teacher', teacher: v }) : await (await fetch(API_URL, { method: 'POST', body: JSON.stringify({ action: 'teacher', teacher: v }) })).json();
+      if (d.ok) { S.teacher = v; store(v); msg('Teacher mode on.'); S.prompt = false; } else msg(d.error, true);
+    } catch (e) { msg('Couldn\u2019t check the passcode.', true); }
+    busy(false); updTeacher(); if (!S.prompt) renderPanel();
+  }));
+  row.appendChild(btn('Back', '', () => { S.prompt = false; renderPanel(); }));
+  p.appendChild(row);
+  i.focus();
+};
+
+try { S.teacher = sessionStorage.getItem('s26t') || ''; } catch (e) {}
+updTeacher();
+load();
+setInterval(load, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
+</script>
+</body>
+</html>
